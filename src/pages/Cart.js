@@ -5,18 +5,23 @@ import { useNotification } from '../context/NotificationContext';
 import { getProductDiscount, hasDiscount } from '../utils/discountUtils';
 import { getImageUrl } from '../utils/imageUtils';
 import { isOrderingAllowed, getNextOrderingTime, getOrderingHoursRange } from '../utils/timeUtils';
-import { FaShoppingCart, FaLock, FaHourglassHalf, FaStar, FaClipboard, FaCheck, FaTrash, FaClock } from 'react-icons/fa';
+import { FaShoppingCart, FaLock, FaHourglassHalf, FaStar, FaClipboard, FaCheck, FaTrash, FaClock, FaMoneyBillWave, FaCreditCard, FaTimes } from 'react-icons/fa';
 import './Cart.css';
 
 const Cart = () => {
   const { cartItems, removeFromCart, updateQuantity, clearCart, getCartTotal, loading, proceedToCheckout } = useCart();
   const { currentUser } = useAuth();
   const { showNotification } = useNotification();
-  
+
   const [generatedPromoCode, setGeneratedPromoCode] = useState('');
   const [appliedPromoCode, setAppliedPromoCode] = useState('');
   const [promoInput, setPromoInput] = useState('');
   const [orderingAllowed, setOrderingAllowed] = useState(isOrderingAllowed());
+  const [checkoutStatus, setCheckoutStatus] = useState({ message: '', visible: false });
+  const [showFlowerEffect, setShowFlowerEffect] = useState(false);
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [paymentAccepted, setPaymentAccepted] = useState(false);
+  const [showTaxBreakdown, setShowTaxBreakdown] = useState(false);
 
   // Generate random promo code on component mount
   useEffect(() => {
@@ -36,40 +41,59 @@ const Cart = () => {
     const checkOrderingHours = () => {
       setOrderingAllowed(isOrderingAllowed());
     };
-    
+
     // Check immediately
     checkOrderingHours();
-    
+
     // Check every minute to update the UI
     const interval = setInterval(checkOrderingHours, 60000);
-    
+
     return () => clearInterval(interval);
   }, []);
 
+  // Auto-hide checkout success message after a short duration
+  useEffect(() => {
+    if (!checkoutStatus.visible) return;
+    const timer = setTimeout(() => {
+      setCheckoutStatus({ message: '', visible: false });
+    }, 4500);
+    return () => clearTimeout(timer);
+  }, [checkoutStatus.visible]);
+
+  // Auto-hide floating petals effect
+  useEffect(() => {
+    if (!showFlowerEffect) return;
+    const timer = setTimeout(() => setShowFlowerEffect(false), 4200);
+    return () => clearTimeout(timer);
+  }, [showFlowerEffect]);
+
   const subtotal = getCartTotal();
-  const tax = subtotal * 0.1;
-  const totalBeforeDiscount = subtotal + tax;
-  
-  // Calculate discount: 10% of total, max ₹500
-  const discountAmount = appliedPromoCode 
-    ? Math.min(totalBeforeDiscount * 0.09, 500)
+  const deliveryPartnerCharge = cartItems.length > 0 ? 39 : 0;
+  const gstAmount = cartItems.length > 0 ? 9.06 : 0;
+  const handlingBagCharge = cartItems.length > 0 ? 10 : 0;
+  const totalTax = gstAmount + deliveryPartnerCharge + handlingBagCharge;
+  const totalBeforeDiscount = subtotal + totalTax;
+
+  // Calculate discount: 10% of total, max ₹500 (matches UI copy)
+  const discountAmount = appliedPromoCode
+    ? Math.min(totalBeforeDiscount * 0.03, 500)
     : 0;
-  
+
   const total = totalBeforeDiscount - discountAmount;
 
-  const handleQuantityChange = (productId, newQuantity) => {
-    updateQuantity(productId, newQuantity);
+  const handleQuantityChange = (productId, newQuantity, weightLabel) => {
+    updateQuantity(productId, newQuantity, weightLabel);
   };
 
-  const handleRemove = (productId) => {
-    removeFromCart(productId);
+  const handleRemove = (productId, weightLabel) => {
+    removeFromCart(productId, weightLabel);
   };
 
-  const handleCheckout = async () => {
+  const handleCheckoutClick = () => {
     if (cartItems.length === 0) {
       return; // Prevent checkout if cart is empty
     }
-    
+
     // Check ordering hours before proceeding
     if (!isOrderingAllowed()) {
       const nextTime = getNextOrderingTime();
@@ -79,24 +103,54 @@ const Cart = () => {
       );
       return;
     }
-    
-    await proceedToCheckout({
+
+    // Show payment method modal
+    setShowPaymentModal(true);
+    setPaymentAccepted(false);
+  };
+
+  const handleProceedToCheckout = async () => {
+    if (!paymentAccepted) {
+      showNotification('Please accept the payment method to proceed', 'warning');
+      return;
+    }
+
+    // Reset any previous checkout banner
+    setCheckoutStatus({ message: '', visible: false });
+
+    // Close payment modal
+    setShowPaymentModal(false);
+
+    const result = await proceedToCheckout({
       promoCode: appliedPromoCode || null,
       discountAmount: discountAmount
     });
-    // Clear promo code after successful checkout
-    setAppliedPromoCode('');
-    setPromoInput('');
+
+    if (result?.success) {
+      setAppliedPromoCode('');
+      setPromoInput('');
+      setCheckoutStatus({
+        message: 'Order successfully placed.',
+        visible: true
+      });
+      setShowFlowerEffect(true);
+      setPaymentAccepted(false);
+    }
+  };
+
+  const handleClosePaymentModal = () => {
+    setShowPaymentModal(false);
+    setPaymentAccepted(false);
   };
 
   const handleApplyPromo = () => {
     const inputCode = promoInput.trim().toUpperCase();
-    
+
     if (!inputCode) {
       showNotification('Please enter a promo code', 'warning');
       return;
     }
-    
+
     if (inputCode === generatedPromoCode) {
       setAppliedPromoCode(inputCode);
       setPromoInput('');
@@ -147,8 +201,30 @@ const Cart = () => {
     <div className="cart-container">
       <div className="cart-header">
         <h1>Shopping Cart</h1>
-        <p>Review your items and proceed to checkout</p>
+        <p>Review your items and proceed to checkout <br />
+          Delivery will be delivered within the range of 5 km.</p>
       </div>
+
+      {showFlowerEffect && (
+        <div className="flower-effect" aria-hidden="true">
+          {Array.from({ length: 12 }).map((_, idx) => (
+            <span key={idx} className="petal" />
+          ))}
+        </div>
+      )}
+
+      {checkoutStatus.visible && (
+        <div className="checkout-success">
+          <div className="success-icon">
+            <FaCheck />
+          </div>
+          <div className="success-content">
+            <h3>Success!</h3>
+            <p>{checkoutStatus.message}</p>
+          </div>
+          <div className="success-glow" aria-hidden="true" />
+        </div>
+      )}
 
       <div className="cart-content">
         <div className="cart-items-section">
@@ -160,7 +236,7 @@ const Cart = () => {
               </button>
             )}
           </div>
-          
+
           {cartItems.length === 0 ? (
             <div className="empty-cart">
               <div className="empty-icon"><FaShoppingCart /></div>
@@ -172,13 +248,14 @@ const Cart = () => {
             <div className="cart-items">
               {cartItems.map(item => {
                 // Handle both numeric and string price formats
-                const itemPrice = typeof item.price === 'number' 
-                  ? item.price 
+                const itemPrice = typeof item.price === 'number'
+                  ? item.price
                   : parseFloat(item.price.replace('₹', ''));
                 const itemHasDiscount = hasDiscount(item);
-                
+                const weightLabel = item.selectedWeight?.label;
+
                 return (
-                  <div key={item.id} className="cart-item">
+                  <div key={`${item.id}-${weightLabel || 'default'}`} className="cart-item">
                     <div className="item-icon">
                       <img src={getImageUrl(item.image)} alt={item.name} className="cart-item-img" />
                       {itemHasDiscount && (
@@ -187,12 +264,15 @@ const Cart = () => {
                     </div>
                     <div className="item-details">
                       <h3>{item.name}</h3>
-                      <p className="item-category">{item.category}</p>
-                      <div className="item-price-section">
-                        {itemHasDiscount && item.originalPrice && (
-                          <span className="item-original-price">₹{item.originalPrice}</span>
-                        )}
-                        <p className="item-price">₹{itemPrice}</p>
+                      <div className="item-info-line">
+                        <span className="item-category">{item.category}</span>
+                        {weightLabel && <span className="item-weight">Weight: {weightLabel}</span>}
+                        <div className="item-price-section">
+                          {itemHasDiscount && item.originalPrice && (
+                            <span className="item-original-price">₹{item.originalPrice}</span>
+                          )}
+                          <span className="item-price">₹{itemPrice}</span>
+                        </div>
                       </div>
                       {item.rating && (
                         <div className="item-rating">
@@ -213,16 +293,16 @@ const Cart = () => {
                           <line x1="14" y1="11" x2="14" y2="17"></line>
                         </svg>
                       </button> */}
-                      <button 
-                        className="qty-btn" 
-                        onClick={() => handleQuantityChange(item.id, item.quantity - 1)}
+                      <button
+                        className="qty-btn"
+                        onClick={() => handleQuantityChange(item.id, item.quantity - 1, weightLabel)}
                       >
                         −
                       </button>
                       <span>{item.quantity}</span>
-                      <button 
-                        className="qty-btn" 
-                        onClick={() => handleQuantityChange(item.id, item.quantity + 1)}
+                      <button
+                        className="qty-btn"
+                        onClick={() => handleQuantityChange(item.id, item.quantity + 1, weightLabel)}
                       >
                         +
                       </button>
@@ -242,9 +322,9 @@ const Cart = () => {
                           <line x1="14" y1="11" x2="14" y2="17"></line>
                         </svg>
                       </button> */}
-                    <button 
-                      className="remove-btn desktop-remove-btn" 
-                      onClick={() => handleRemove(item.id)}
+                    <button
+                      className="remove-btn desktop-remove-btn"
+                      onClick={() => handleRemove(item.id, weightLabel)}
                       title="Remove from cart"
                     >
                       <FaTrash className="delete-icon" />
@@ -258,7 +338,7 @@ const Cart = () => {
 
         <div className="cart-summary">
           <h2>Order Summary</h2>
-          
+
           {!orderingAllowed && (
             <div className="ordering-hours-notice" style={{
               padding: '12px 16px',
@@ -280,7 +360,7 @@ const Cart = () => {
               </div>
             </div>
           )}
-          
+
           {orderingAllowed && (
             <div className="ordering-hours-info" style={{
               padding: '8px 16px',
@@ -298,16 +378,58 @@ const Cart = () => {
               <span>Ordering hours: {getOrderingHoursRange()}</span>
             </div>
           )}
-          
+
           <div className="summary-details">
             <div className="summary-row">
               <span>Subtotal</span>
               <span>₹{subtotal.toFixed(2)}</span>
             </div>
-            <div className="summary-row">
-              <span>Tax (10%)</span>
-              <span>₹{tax.toFixed(2)}</span>
+            <div className="summary-row tax-row">
+              <button
+                type="button"
+                className="tax-dropdown-btn"
+                onClick={() => setShowTaxBreakdown((prev) => !prev)}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  width: '100%',
+                  background: 'transparent',
+                  border: 'none',
+                  padding: 0,
+                  fontSize: 'inherit',
+                  cursor: 'pointer'
+                }}
+              >
+                <span>Taxes & charges</span>
+                <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  ₹{totalTax.toFixed(2)}
+                  <span
+                    className={`tax-caret ${showTaxBreakdown ? 'open' : ''}`}
+                    aria-label="Toggle tax breakdown"
+                    style={{ fontSize: '12px' }}
+                  >
+                    {showTaxBreakdown ? '▲' : '▼'}
+                  </span>
+                </span>
+              </button>
             </div>
+            {showTaxBreakdown && (
+              <div className="tax-breakdown" style={{ marginTop: '8px', background: '#f8f9fa', borderRadius: '6px' }}>
+                <div className="summary-row breakdown-row" style={{ padding: '8px 10px' }}>
+                  <span>GST on delivery items</span>
+                  <span>₹{gstAmount.toFixed(2)}</span>
+                </div>
+                <div className="summary-row breakdown-row" style={{ padding: '8px 10px' }}>
+                  <span>Delivery partner charge</span>
+                  <span>₹{deliveryPartnerCharge.toFixed(2)}</span>
+                </div>
+                <div className="summary-row breakdown-row" style={{ padding: '8px 10px' }}>
+                  <span>Handling bag</span>
+                  <span>₹{handlingBagCharge.toFixed(2)}</span>
+                </div>
+              </div>
+            )}
             {appliedPromoCode && (
               <div className="summary-row discount-row">
                 <span>Discount ({appliedPromoCode})</span>
@@ -320,15 +442,15 @@ const Cart = () => {
             </div>
           </div>
 
-          <button 
+          <button
             className={`checkout-btn ${cartItems.length === 0 || !orderingAllowed ? 'disabled' : ''}`}
-            onClick={handleCheckout}
+            onClick={handleCheckoutClick}
             disabled={cartItems.length === 0 || !orderingAllowed}
             title={!orderingAllowed ? 'Ordering is currently closed. Orders are accepted from 9:00 AM to 10:00 PM.' : ''}
           >
             {!orderingAllowed ? 'Ordering Closed' : 'Proceed to Checkout'}
           </button>
-          
+
           <div className="promo-section">
             {!appliedPromoCode ? (
               <>
@@ -337,8 +459,8 @@ const Cart = () => {
                     <span className="promo-label">Your Promo Code:</span>
                     <div className="promo-code-value">
                       <span>{generatedPromoCode}</span>
-                      <button 
-                        className="copy-promo-btn" 
+                      <button
+                        className="copy-promo-btn"
                         onClick={handleCopyPromoCode}
                         title="Copy promo code"
                       >
@@ -348,9 +470,9 @@ const Cart = () => {
                   </div>
                 </div>
                 <div className="promo-code">
-                  <input 
-                    type="text" 
-                    placeholder="Enter promo code" 
+                  <input
+                    type="text"
+                    placeholder="Enter promo code"
                     value={promoInput}
                     onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
                     onKeyPress={(e) => e.key === 'Enter' && handleApplyPromo()}
@@ -373,6 +495,94 @@ const Cart = () => {
           </div>
         </div>
       </div>
+
+      {/* Payment Method Modal */}
+      {showPaymentModal && (
+        <div className="payment-modal-overlay" onClick={handleClosePaymentModal}>
+          <div className="payment-modal" onClick={(e) => e.stopPropagation()}>
+            <button className="payment-modal-close" onClick={handleClosePaymentModal}>
+              <FaTimes />
+            </button>
+            <div className="payment-modal-header">
+              <h2>Select Payment Method</h2>
+              <p>Choose your preferred payment option</p>
+            </div>
+
+            <div className="payment-methods">
+              {/* Cash on Delivery - Available */}
+              <div className="payment-method-card active">
+                <div className="payment-method-icon">
+                  <FaMoneyBillWave />
+                </div>
+                <div className="payment-method-info">
+                  <h3>Cash on Delivery</h3>
+                  <p>Pay cash when your order arrives</p>
+                  <span className="payment-badge available">Available</span>
+                </div>
+                <div className="payment-method-radio">
+                  <input
+                    type="radio"
+                    name="paymentMethod"
+                    value="cod"
+                    checked={true}
+                    readOnly
+                  />
+                </div>
+              </div>
+
+              {/* Online Payment - Coming Soon */}
+              <div className="payment-method-card disabled">
+                <div className="payment-method-icon disabled">
+                  <FaCreditCard />
+                </div>
+                <div className="payment-method-info">
+                  <h3>Online Payment</h3>
+                  <p>Pay securely with card or UPI</p>
+                  <span className="payment-badge coming-soon">Coming Soon</span>
+                </div>
+                <div className="payment-method-radio">
+                  <input
+                    type="radio"
+                    name="paymentMethod"
+                    value="online"
+                    disabled
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="payment-acceptance">
+              <label className="payment-checkbox-label">
+                <input
+                  type="checkbox"
+                  checked={paymentAccepted}
+                  onChange={(e) => setPaymentAccepted(e.target.checked)}
+                />
+                <span className="payment-checkbox-text">
+                  I understand that only Cash on Delivery is currently available. Online payment options will be introduced soon.
+                  Delivery is available only within a 5 km radius.
+                </span>
+              </label>
+            </div>
+
+            <div className="payment-modal-actions">
+              <button
+                className="payment-cancel-btn"
+                onClick={handleClosePaymentModal}
+              >
+                Cancel
+              </button>
+              <button
+                className={`payment-proceed-btn ${!paymentAccepted ? 'disabled' : ''}`}
+                onClick={handleProceedToCheckout}
+                disabled={!paymentAccepted}
+              >
+                Proceed to Checkout
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -16,14 +16,14 @@ const About = () => {
   return (
     <div className="about-container">
       <div className="about-hero">
-        <h1>About SLV Iyanger Bakery</h1>
+        <h1>About SLV iyengar Bakery</h1>
         <p>We're passionate about creating the finest baked goods with love, tradition, and the freshest ingredients</p>
       </div>
 
       <div className="about-content">
         <div className="about-text">
           <h2>Our Story</h2>
-          <p>Founded in 2020, SLV Iyanger Bakery started as a small family-owned business with a passion for creating delicious, fresh-baked goods. What began as a humble kitchen has grown into a beloved local bakery serving our community with love and dedication.</p>
+          <p>Founded in 2020, SLV iyengar Bakery started as a small family-owned business with a passion for creating delicious, fresh-baked goods. What began as a humble kitchen has grown into a beloved local bakery serving our community with love and dedication.</p>
           <p>Our master bakers bring generations of traditional baking knowledge combined with modern techniques to create exceptional pastries, breads, cakes, and treats.</p>
           <p>We believe in using only the finest ingredients, baking fresh daily, and creating memorable experiences that bring joy to every bite.</p>
         </div>
@@ -45,7 +45,7 @@ const About = () => {
 
       {/* Why Choose Us */}
       <div className="why-choose-section">
-        <h2>Why Choose SLV Iyanger Bakery?</h2>
+        <h2>Why Choose SLV iyengar Bakery?</h2>
         <div className="why-grid">
           <div className="why-card">
             <div className="why-icon"><FaRocket /></div>
@@ -266,7 +266,7 @@ const About = () => {
           <div className="touch-info">
             <div className="touch-info-item">
               <span className="touch-info-icon"><FaEnvelope /></span>
-              <span>info@SLV Iyangerbakery.com</span>
+              <span>info@SLV iyengarbakery.com</span>
             </div>
             <div className="touch-info-item">
               <span className="touch-info-icon"><FaPhone /></span>

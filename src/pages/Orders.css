@@ -103,6 +103,18 @@
   box-shadow: 0 4px 12px rgba(76, 175, 80, 0.4);
 }
 
+.orders__btn--secondary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.orders__btn-spinner {
+  animation: spin 1s linear infinite;
+  display: inline-block;
+  margin-right: 8px;
+}
+
 @media (max-width: 768px) {
   .orders__page {
     padding: 20px 15px;
@@ -272,10 +284,20 @@
   font-weight: 600;
 }
 
+.orders__item-meta {
+  font-size: 14px;
+  color: #6c757d;
+  margin: 0 0 4px;
+}
+
 .orders__item-category {
   font-size: 14px;
   color: #6c757d;
   margin: 0 0 4px;
+}
+
+.orders__item-weight {
+  margin-left: 8px;
 }
 
 .orders__item-quantity {

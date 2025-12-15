@@ -16,6 +16,7 @@ const Products = () => {
   const [showModal, setShowModal] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState('All Products');
   const [searchQuery, setSearchQuery] = useState(searchParams.get('search') || '');
+  const [selectedWeights, setSelectedWeights] = useState({});
   const { toggleLike, isLiked } = useLikedProducts();
   const { addToCart, cartItems, updateQuantity, isInCart, getCartTotal, cartCount } = useCart();
   const navigate = useNavigate();
@@ -82,6 +83,29 @@ const Products = () => {
     setShowModal(true);
   };
 
+  const getSelectedWeight = (product) => {
+    return selectedWeights[product.id] || (product.weightOptions?.[0] || null);
+  };
+
+  const getPriceData = (product) => {
+    const selectedWeight = getSelectedWeight(product);
+    const basePrice = product.price || 0;
+    const baseOriginal = product.originalPrice || basePrice;
+    const useWeightPrice = selectedWeight ? selectedWeight.price : basePrice;
+    const factor = basePrice > 0 && selectedWeight ? useWeightPrice / basePrice : 1;
+    const weightOriginal = Math.round(baseOriginal * factor);
+    const originalPrice = selectedWeight ? weightOriginal : baseOriginal;
+    return { price: useWeightPrice, originalPrice, selectedWeight };
+  };
+
+  const handleWeightChange = (product, weightLabel) => {
+    const option = product.weightOptions?.find((opt) => opt.label === weightLabel) || null;
+    setSelectedWeights((prev) => ({
+      ...prev,
+      [product.id]: option,
+    }));
+  };
+
   const closeModal = () => {
     setShowModal(false);
     setTimeout(() => setSelectedProduct(null), 300);
@@ -94,12 +118,14 @@ const Products = () => {
 
   const handleAddToCart = (product, event) => {
     if (event) event.stopPropagation();
-    addToCart(product);
+    const { price, originalPrice, selectedWeight } = getPriceData(product);
+    addToCart({ ...product, price, originalPrice, selectedWeight });
   };
 
   // Get quantity of a product in cart
-  const getProductQuantity = (productId) => {
-    const cartItem = cartItems.find(item => item.id === productId);
+  const getProductQuantity = (productId, weightLabel) => {
+    const key = `${productId}-${weightLabel || 'default'}`;
+    const cartItem = cartItems.find(item => `${item.id}-${item.selectedWeight?.label || 'default'}` === key);
     return cartItem ? cartItem.quantity : 0;
   };
 
@@ -107,9 +133,9 @@ const Products = () => {
   const handleQuantityChange = (product, newQuantity, event) => {
     if (event) event.stopPropagation();
     if (newQuantity <= 0) {
-      updateQuantity(product.id, 0);
+      updateQuantity(product.id, 0, getSelectedWeight(product)?.label);
     } else {
-      updateQuantity(product.id, newQuantity);
+      updateQuantity(product.id, newQuantity, getSelectedWeight(product)?.label);
     }
   };
 
@@ -242,7 +268,15 @@ const Products = () => {
 
         {loading && (
           <div style={{ textAlign: 'center', padding: '60px 20px' }}>
-            <div className="spinner" style={{ margin: '0 auto', width: '50px', height: '50px', border: '4px solid #f3f3f3', borderTop: '4px solid #3498db', borderRadius: '50%', animation: 'spin 1s linear infinite' }}></div>
+            {/* <div className="spinner" style={{ margin: '0 auto', width: '50px', height: '50px', border: '4px solid #f3f3f3', borderTop: '4px solid #3498db', borderRadius: '50%', animation: 'spin 1s linear infinite' }}></div> */}
+            <video
+                src={`${process.env.PUBLIC_URL}/loadingimg1.mp4`}
+                autoPlay
+                loop
+                muted
+                playsInline
+                style={{ width: '220px', display: 'block', margin: '0 auto 12px',backgroundColor: 'white' }}
+              />
             <p style={{ marginTop: '20px', fontSize: '18px', color: '#666' }}>Loading products...</p>
           </div>
         )}
@@ -305,13 +339,43 @@ const Products = () => {
                 <span className="rating-value">{product.rating}</span>
                 <span className="review-count">({product.reviews} reviews)</span>
               </div>
-              <p>{product.shortDescription}</p>
+              {/* <p>{product.shortDescription}</p> */}
+              {product.weightOptions?.length > 0 && (
+                <div className="weight-selector">
+                  <label htmlFor={`weight-${product.id}`}>Weight</label>
+                  <select
+                    id={`weight-${product.id}`}
+                    value={getSelectedWeight(product)?.label || ''}
+                    onChange={(e) => handleWeightChange(product, e.target.value)}
+                  >
+                    {product.weightOptions.map((option) => (
+                      <option key={option.label} value={option.label}>
+                        {option.label} - ₹{option.price}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              {/* {getSelectedWeight(product)?.label && (
+                <div className="selected-weight-pill">
+                  {getSelectedWeight(product).label}
+                </div>
+              )} */}
               <div className="product-footer">
                 <div className="price-section">
-                  {hasDiscount(product) && (
-                    <span className="original-price">₹{product.originalPrice}</span>
-                  )}
-                  <span className="product-price">₹{product.price}</span>
+                  {(() => {
+                    const { price, originalPrice } = getPriceData(product);
+                    const showDiscount = originalPrice > price;
+                    if (showDiscount) {
+                      return (
+                        <>
+                          <span className="original-price">₹{originalPrice}</span>
+                          <span className="product-price">₹{price}</span>
+                        </>
+                      );
+                    }
+                    return <span className="product-price">₹{price}</span>;
+                  })()}
                 </div>
                 {product.inStock === false ? (
                   <button 
@@ -320,21 +384,21 @@ const Products = () => {
                   >
                     Sold Out
                   </button>
-                ) : isInCart(product.id) && getProductQuantity(product.id) > 0 ? (
+                ) : isInCart(product.id, getSelectedWeight(product)?.label) && getProductQuantity(product.id, getSelectedWeight(product)?.label) > 0 ? (
                   <div className="quantity-selector">
                     <button 
                       className="quantity-btn minus-btn"
-                      onClick={(e) => handleQuantityChange(product, getProductQuantity(product.id) - 1, e)}
+                      onClick={(e) => handleQuantityChange(product, getProductQuantity(product.id, getSelectedWeight(product)?.label) - 1, e)}
                       aria-label="Decrease quantity"
                     >
                       <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                         <line x1="5" y1="12" x2="19" y2="12"></line>
                       </svg>
                     </button>
-                    <span className="quantity-value">{getProductQuantity(product.id)}</span>
+                    <span className="quantity-value">{getProductQuantity(product.id, getSelectedWeight(product)?.label)}</span>
                     <button 
                       className="quantity-btn plus-btn"
-                      onClick={(e) => handleQuantityChange(product, getProductQuantity(product.id) + 1, e)}
+                      onClick={(e) => handleQuantityChange(product, getProductQuantity(product.id, getSelectedWeight(product)?.label) + 1, e)}
                       aria-label="Increase quantity"
                     >
                       <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -381,15 +445,39 @@ const Products = () => {
                   <span className="rating-value">{selectedProduct.rating}</span>
                   <span className="review-count">({selectedProduct.reviews} reviews)</span>
                 </div>
-                <div className="modal-price-section">
-                  {hasDiscount(selectedProduct) && (
-                    <span className="modal-original-price">₹{selectedProduct.originalPrice}</span>
-                  )}
-                  <span className="modal-price">₹{selectedProduct.price}<span className="price-period"></span></span>
-                  {hasDiscount(selectedProduct) && (
-                    <span className="modal-discount-badge">Save {getProductDiscount(selectedProduct)}%</span>
-                  )}
-                </div>
+              {(() => {
+                const { price, originalPrice } = getPriceData(selectedProduct);
+                const showDiscount = originalPrice > price;
+                return (
+                  <div className="modal-price-section">
+                    {showDiscount && (
+                      <span className="modal-original-price">₹{originalPrice}</span>
+                    )}
+                    <span className="modal-price">₹{price}<span className="price-period"></span></span>
+                    {showDiscount && (
+                      <span className="modal-discount-badge">
+                        Save {Math.round(((originalPrice - price) / originalPrice) * 100)}%
+                      </span>
+                    )}
+                  </div>
+                );
+              })()}
+                {selectedProduct.weightOptions?.length > 0 && (
+                  <div className="weight-selector modal-weight-selector">
+                    <label htmlFor={`modal-weight-${selectedProduct.id}`}>Select weight</label>
+                    <select
+                      id={`modal-weight-${selectedProduct.id}`}
+                      value={getSelectedWeight(selectedProduct)?.label || ''}
+                      onChange={(e) => handleWeightChange(selectedProduct, e.target.value)}
+                    >
+                      {selectedProduct.weightOptions.map((option) => (
+                        <option key={option.label} value={option.label}>
+                          {option.label} - ₹{option.price}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -456,21 +544,21 @@ const Products = () => {
                   >
                     Sold Out
                   </button>
-                ) : isInCart(selectedProduct.id) && getProductQuantity(selectedProduct.id) > 0 ? (
+                ) : isInCart(selectedProduct.id, getSelectedWeight(selectedProduct)?.label) && getProductQuantity(selectedProduct.id, getSelectedWeight(selectedProduct)?.label) > 0 ? (
                   <div className="modal-quantity-selector">
                     <button 
                       className="modal-quantity-btn minus-btn"
-                      onClick={() => handleQuantityChange(selectedProduct, getProductQuantity(selectedProduct.id) - 1)}
+                      onClick={() => handleQuantityChange(selectedProduct, getProductQuantity(selectedProduct.id, getSelectedWeight(selectedProduct)?.label) - 1)}
                       aria-label="Decrease quantity"
                     >
                       <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                         <line x1="5" y1="12" x2="19" y2="12"></line>
                       </svg>
                     </button>
-                    <span className="modal-quantity-value">{getProductQuantity(selectedProduct.id)}</span>
+                    <span className="modal-quantity-value">{getProductQuantity(selectedProduct.id, getSelectedWeight(selectedProduct)?.label)}</span>
                     <button 
                       className="modal-quantity-btn plus-btn"
-                      onClick={() => handleQuantityChange(selectedProduct, getProductQuantity(selectedProduct.id) + 1)}
+                      onClick={() => handleQuantityChange(selectedProduct, getProductQuantity(selectedProduct.id, getSelectedWeight(selectedProduct)?.label) + 1)}
                       aria-label="Increase quantity"
                     >
                       <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

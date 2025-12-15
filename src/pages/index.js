@@ -221,14 +221,30 @@ const Home = () => {
     setJustBakedIndex((prevIndex) => (prevIndex + productsPerView) % justBakedProducts.length);
   };
 
+  const getSelectedWeight = (product) => product.weightOptions?.[0] || null;
+
+  const getPriceData = (product) => {
+    const selectedWeight = getSelectedWeight(product);
+    const basePrice = product.price || 0;
+    const baseOriginal = product.originalPrice || basePrice;
+    const useWeightPrice = selectedWeight ? selectedWeight.price : basePrice;
+    const factor = basePrice > 0 && selectedWeight ? useWeightPrice / basePrice : 1;
+    const weightOriginal = Math.round(baseOriginal * factor);
+    const originalPrice = selectedWeight ? weightOriginal : baseOriginal;
+    return { price: useWeightPrice, originalPrice, selectedWeight };
+  };
+
   const handleAddToCart = (product, event) => {
     if (event) event.stopPropagation();
-    addToCart(product);
+    const { price, originalPrice, selectedWeight } = getPriceData(product);
+    addToCart({ ...product, price, originalPrice, selectedWeight });
   };
 
   // Get quantity of a product in cart
-  const getProductQuantity = (productId) => {
-    const cartItem = cartItems.find(item => item.id === productId);
+  const getProductQuantity = (product) => {
+    const weightLabel = getSelectedWeight(product)?.label;
+    const key = `${product.id}-${weightLabel || 'default'}`;
+    const cartItem = cartItems.find(item => `${item.id}-${item.selectedWeight?.label || 'default'}` === key);
     return cartItem ? cartItem.quantity : 0;
   };
 
@@ -236,9 +252,9 @@ const Home = () => {
   const handleQuantityChange = (product, newQuantity, event) => {
     if (event) event.stopPropagation();
     if (newQuantity <= 0) {
-      updateQuantity(product.id, 0);
+      updateQuantity(product.id, 0, getSelectedWeight(product)?.label);
     } else {
-      updateQuantity(product.id, newQuantity);
+      updateQuantity(product.id, newQuantity, getSelectedWeight(product)?.label);
     }
   };
 
@@ -547,12 +563,16 @@ const Home = () => {
                   </div>
                   <p>{product.shortDescription}</p>
                   <div className="product-footer">
-                    <div className="price-section">
-                      {hasDiscount(product) && (
-                        <span className="original-price">₹{product.originalPrice}</span>
-                      )}
-                      <span className="product-price">₹{product.price}</span>
-                    </div>
+                    {(() => {
+                      const { price, originalPrice } = getPriceData(product);
+                      const showDiscount = originalPrice > price;
+                      return (
+                        <div className="price-section">
+                          {showDiscount && <span className="original-price">₹{originalPrice}</span>}
+                          <span className="product-price">₹{price}</span>
+                        </div>
+                      );
+                    })()}
                     {product.inStock === false ? (
                       <button
                         className="add-to-cart-btn-home sold-out-btn"
@@ -560,21 +580,21 @@ const Home = () => {
                       >
                         Sold Out
                       </button>
-                    ) : isInCart(product.id) && getProductQuantity(product.id) > 0 ? (
+                    ) : isInCart(product.id, getSelectedWeight(product)?.label) && getProductQuantity(product) > 0 ? (
                       <div className="quantity-selector-home">
                         <button
                           className="quantity-btn-home minus-btn"
-                          onClick={(e) => handleQuantityChange(product, getProductQuantity(product.id) - 1, e)}
+                          onClick={(e) => handleQuantityChange(product, getProductQuantity(product) - 1, e)}
                           aria-label="Decrease quantity"
                         >
                           <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                             <line x1="5" y1="12" x2="19" y2="12"></line>
                           </svg>
                         </button>
-                        <span className="quantity-value-home">{getProductQuantity(product.id)}</span>
+                        <span className="quantity-value-home">{getProductQuantity(product)}</span>
                         <button
                           className="quantity-btn-home plus-btn"
-                          onClick={(e) => handleQuantityChange(product, getProductQuantity(product.id) + 1, e)}
+                          onClick={(e) => handleQuantityChange(product, getProductQuantity(product) + 1, e)}
                           aria-label="Increase quantity"
                         >
                           <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -681,12 +701,16 @@ const Home = () => {
                   </div>
                   <p>{product.shortDescription}</p>
                   <div className="product-footer">
-                    <div className="price-section">
-                      {hasDiscount(product) && (
-                        <span className="original-price">₹{product.originalPrice}</span>
-                      )}
-                      <span className="product-price">₹{product.price}</span>
-                    </div>
+                    {(() => {
+                      const { price, originalPrice } = getPriceData(product);
+                      const showDiscount = originalPrice > price;
+                      return (
+                        <div className="price-section">
+                          {showDiscount && <span className="original-price">₹{originalPrice}</span>}
+                          <span className="product-price">₹{price}</span>
+                        </div>
+                      );
+                    })()}
                     {product.inStock === false ? (
                       <button
                         className="add-to-cart-btn-home sold-out-btn"
@@ -694,21 +718,21 @@ const Home = () => {
                       >
                         Sold Out
                       </button>
-                    ) : isInCart(product.id) && getProductQuantity(product.id) > 0 ? (
+                    ) : isInCart(product.id, getSelectedWeight(product)?.label) && getProductQuantity(product) > 0 ? (
                       <div className="quantity-selector-home">
                         <button
                           className="quantity-btn-home minus-btn"
-                          onClick={(e) => handleQuantityChange(product, getProductQuantity(product.id) - 1, e)}
+                          onClick={(e) => handleQuantityChange(product, getProductQuantity(product) - 1, e)}
                           aria-label="Decrease quantity"
                         >
                           <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                             <line x1="5" y1="12" x2="19" y2="12"></line>
                           </svg>
                         </button>
-                        <span className="quantity-value-home">{getProductQuantity(product.id)}</span>
+                        <span className="quantity-value-home">{getProductQuantity(product)}</span>
                         <button
                           className="quantity-btn-home plus-btn"
-                          onClick={(e) => handleQuantityChange(product, getProductQuantity(product.id) + 1, e)}
+                          onClick={(e) => handleQuantityChange(product, getProductQuantity(product) + 1, e)}
                           aria-label="Increase quantity"
                         >
                           <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -1016,7 +1040,7 @@ const Home = () => {
               </div>
               <div className="best-bakery-author-info">
                 <h4 className="best-bakery-author-name">Robert Rakesh</h4>
-                <p className="best-bakery-author-role">SLV Iyanger Bakery</p>
+                <p className="best-bakery-author-role">SLV iyengar Bakery</p>
               </div>
             </div>
           </div>
@@ -1157,7 +1181,7 @@ const Home = () => {
                 </div>
                 <div className="info-content">
                   <h4>Email Us</h4>
-                  <p>slviyangerbakery@gmail.com</p>
+                  <p>slviyengarbakery@gmail.com</p>
                 </div>
               </div>
 
@@ -1205,15 +1229,21 @@ const Home = () => {
                   <span className="rating-value">{selectedProduct.rating}</span>
                   <span className="review-count">({selectedProduct.reviews} reviews)</span>
                 </div>
-                <div className="modal-price-section">
-                  {hasDiscount(selectedProduct) && (
-                    <span className="modal-original-price">₹{selectedProduct.originalPrice}</span>
-                  )}
-                  <span className="modal-price">₹{selectedProduct.price}<span className="price-period"></span></span>
-                  {hasDiscount(selectedProduct) && (
-                    <span className="modal-discount-badge">Save {getProductDiscount(selectedProduct)}%</span>
-                  )}
-                </div>
+                {(() => {
+                  const { price, originalPrice } = getPriceData(selectedProduct);
+                  const showDiscount = originalPrice > price;
+                  return (
+                    <div className="modal-price-section">
+                      {showDiscount && <span className="modal-original-price">₹{originalPrice}</span>}
+                      <span className="modal-price">₹{price}<span className="price-period"></span></span>
+                      {showDiscount && (
+                        <span className="modal-discount-badge">
+                          Save {Math.round(((originalPrice - price) / originalPrice) * 100)}%
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             </div>
 
@@ -1259,19 +1289,19 @@ const Home = () => {
                   >
                     Sold Out
                   </button>
-                ) : isInCart(selectedProduct.id) && getProductQuantity(selectedProduct.id) > 0 ? (
+                ) : isInCart(selectedProduct.id, getSelectedWeight(selectedProduct)?.label) && getProductQuantity(selectedProduct) > 0 ? (
                   <div className="modal-quantity-selector-home">
                     <button
                       className="modal-quantity-btn-home minus-btn"
-                      onClick={() => handleQuantityChange(selectedProduct, getProductQuantity(selectedProduct.id) - 1)}
+                      onClick={() => handleQuantityChange(selectedProduct, getProductQuantity(selectedProduct) - 1)}
                       aria-label="Decrease quantity"
                     >
                       <FaMinus style={{ width: '18px', height: '18px' }} />
                     </button>
-                    <span className="modal-quantity-value-home">{getProductQuantity(selectedProduct.id)}</span>
+                    <span className="modal-quantity-value-home">{getProductQuantity(selectedProduct)}</span>
                     <button
                       className="modal-quantity-btn-home plus-btn"
-                      onClick={() => handleQuantityChange(selectedProduct, getProductQuantity(selectedProduct.id) + 1)}
+                      onClick={() => handleQuantityChange(selectedProduct, getProductQuantity(selectedProduct) + 1)}
                       aria-label="Increase quantity"
                     >
                       <FaPlus style={{ width: '18px', height: '18px' }} />

@@ -19,6 +19,7 @@ const ProductManagement = () => {
     category: 'Cakes',
     originalPrice: '',
     price: '',
+    weightOptions: [],
     discount: 0,
     rating: 0,
     reviews: 0,
@@ -36,6 +37,8 @@ const ProductManagement = () => {
   const [featureInput, setFeatureInput] = useState('');
   const [specKey, setSpecKey] = useState('');
   const [specValue, setSpecValue] = useState('');
+  const [weightLabel, setWeightLabel] = useState('');
+  const [weightPrice, setWeightPrice] = useState('');
 
   // Fetch all products
   const fetchProducts = async () => {
@@ -123,6 +126,31 @@ const ProductManagement = () => {
     });
   };
 
+  // Add weight option
+  const handleAddWeightOption = () => {
+    if (!weightLabel.trim() || !weightPrice) return;
+    const parsedPrice = parseFloat(weightPrice);
+    if (isNaN(parsedPrice) || parsedPrice < 0) return;
+
+    setFormData(prev => ({
+      ...prev,
+      weightOptions: [
+        ...prev.weightOptions,
+        { label: weightLabel.trim(), price: parsedPrice }
+      ]
+    }));
+    setWeightLabel('');
+    setWeightPrice('');
+  };
+
+  // Remove weight option
+  const handleRemoveWeightOption = (label) => {
+    setFormData(prev => ({
+      ...prev,
+      weightOptions: prev.weightOptions.filter(option => option.label !== label)
+    }));
+  };
+
   // Open edit modal
   const handleEdit = (product) => {
     setSelectedProduct(product);
@@ -131,6 +159,7 @@ const ProductManagement = () => {
       category: product.category || 'Cakes',
       originalPrice: product.originalPrice || '',
       price: product.price || '',
+      weightOptions: Array.isArray(product.weightOptions) ? [...product.weightOptions] : [],
       discount: product.discount || 0,
       rating: product.rating || 0,
       reviews: product.reviews || 0,
@@ -158,6 +187,7 @@ const ProductManagement = () => {
       category: 'Cakes',
       originalPrice: '',
       price: '',
+      weightOptions: [],
       discount: 0,
       rating: 0,
       reviews: 0,
@@ -182,16 +212,28 @@ const ProductManagement = () => {
 
     try {
       // Validate required fields
-      if (!formData.name || !formData.category || !formData.price || !formData.image) {
-        setError('Please fill in all required fields (Name, Category, Price, Image)');
+      if (!formData.name || !formData.category || (!formData.price && formData.weightOptions.length === 0) || !formData.image) {
+        setError('Please fill in all required fields (Name, Category, Price/Weight, Image)');
         setSaving(false);
         return;
       }
 
+      const normalizedWeightOptions = (formData.weightOptions || [])
+        .filter(opt => opt.label && opt.price !== undefined && opt.price !== null && !Number.isNaN(opt.price))
+        .map(opt => ({
+          label: opt.label,
+          price: parseFloat(opt.price) || 0
+        }));
+
+      const basePrice = normalizedWeightOptions.length > 0
+        ? normalizedWeightOptions[0].price
+        : parseFloat(formData.price);
+
       const productData = {
         ...formData,
-        originalPrice: parseFloat(formData.originalPrice) || parseFloat(formData.price),
-        price: parseFloat(formData.price),
+        weightOptions: normalizedWeightOptions,
+        originalPrice: parseFloat(formData.originalPrice) || basePrice,
+        price: basePrice,
         discount: parseFloat(formData.discount) || 0,
         rating: parseFloat(formData.rating) || 0,
         reviews: parseInt(formData.reviews) || 0
@@ -445,8 +487,40 @@ const ProductManagement = () => {
                       onChange={handleInputChange}
                       min="0"
                       step="0.01"
-                      required
+                    required={formData.weightOptions.length === 0}
                     />
+                  </div>
+
+                  <div className="pm-form-group pm-full-width">
+                    <label>Weight Options (label & price)</label>
+                    <div className="pm-specs-input">
+                      <input
+                        type="text"
+                        value={weightLabel}
+                        onChange={(e) => setWeightLabel(e.target.value)}
+                        placeholder="e.g., 250g"
+                      />
+                      <input
+                        type="number"
+                        value={weightPrice}
+                        onChange={(e) => setWeightPrice(e.target.value)}
+                        placeholder="Price for this weight"
+                        min="0"
+                        step="0.01"
+                        onKeyPress={(e) => e.key === 'Enter' && handleAddWeightOption()}
+                      />
+                      <button type="button" onClick={handleAddWeightOption}>Add</button>
+                    </div>
+                    <div className="pm-specs-list">
+                      {formData.weightOptions.map((option) => (
+                        <div key={option.label} className="pm-spec-item">
+                          <strong>{option.label}:</strong> ₹{option.price}
+                          <button type="button" onClick={() => handleRemoveWeightOption(option.label)}>
+                            <FaTimes />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
                   </div>
 
                   <div className="pm-form-group">
